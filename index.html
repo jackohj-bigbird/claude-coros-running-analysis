@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="跑步教练">
+<title>跑步 AI 教练</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c28;
+    --border: rgba(255,255,255,0.07);
+    --accent: #e8ff47;
+    --accent2: #47ffe8;
+    --text: #f0f0f5;
+    --text-dim: rgba(240,240,245,0.45);
+    --safe-top: env(safe-area-inset-top, 20px);
+    --safe-bottom: env(safe-area-inset-bottom, 20px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse 60% 40% at 80% 20%, rgba(232,255,71,0.04) 0%, transparent 70%),
+                radial-gradient(ellipse 50% 50% at 20% 80%, rgba(71,255,232,0.04) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* SETUP */
+  #setup-screen {
+    position: fixed; inset: 0; background: var(--bg); z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bottom) + 24px);
+    gap: 20px; overflow-y: auto;
+  }
+  .setup-logo { font-size: 44px; }
+  .setup-title { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; text-align: center; }
+  .setup-subtitle { font-size: 12px; color: var(--text-dim); text-align: center; line-height: 1.7; max-width: 300px; }
+  .setup-form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  .setup-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 3px; }
+  .setup-input {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 15px; color: var(--text); font-family: 'DM Mono', monospace;
+    font-size: 13px; width: 100%; outline: none; transition: border-color 0.2s;
+  }
+  .setup-input:focus { border-color: var(--accent); }
+  .setup-input::placeholder { color: var(--text-dim); }
+  .setup-btn {
+    background: var(--accent); color: #0a0a0f; border: none; border-radius: 12px;
+    padding: 15px; font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700;
+    width: 100%; cursor: pointer; margin-top: 6px; transition: opacity 0.2s, transform 0.1s;
+  }
+  .setup-btn:active { opacity: 0.85; transform: scale(0.98); }
+  .data-badge {
+    background: rgba(232,255,71,0.08); border: 1px solid rgba(232,255,71,0.2);
+    border-radius: 10px; padding: 12px 16px; text-align: center; max-width: 340px; width: 100%;
+  }
+  .data-badge-title { font-family: 'Syne', sans-serif; font-size: 13px; color: var(--accent); margin-bottom: 4px; }
+  .data-badge-sub { font-size: 11px; color: var(--text-dim); }
+
+  /* HEADER */
+  .header {
+    position: relative; z-index: 10;
+    padding: calc(var(--safe-top) + 10px) 16px 10px;
+    background: rgba(10,10,15,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .header-icon { font-size: 20px; }
+  .header-info { flex: 1; }
+  .header-title { font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 800; }
+  .header-status { font-size: 10px; color: var(--text-dim); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+  .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .header-btn {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 11px; color: var(--text-dim); font-family: 'DM Mono', monospace;
+    font-size: 11px; cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+  }
+  .header-btn:active { color: var(--accent); border-color: var(--accent); }
+
+  /* QUICK ACTIONS */
+  .quick-actions {
+    padding: 10px 14px; display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none;
+    border-bottom: 1px solid var(--border); position: relative; z-index: 5;
+  }
+  .quick-actions::-webkit-scrollbar { display: none; }
+  .quick-btn {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    padding: 6px 13px; color: var(--text-dim); font-family: 'DM Mono', monospace;
+    font-size: 11px; white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: all 0.2s;
+  }
+  .quick-btn:active { background: rgba(232,255,71,0.1); border-color: var(--accent); color: var(--accent); }
+
+  /* CHAT */
+  .chat-area {
+    flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column;
+    gap: 11px; position: relative; z-index: 1; -webkit-overflow-scrolling: touch;
+  }
+  .welcome-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px; margin-bottom: 4px;
+  }
+  .welcome-emoji { font-size: 32px; margin-bottom: 10px; }
+  .welcome-title { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+  .welcome-desc { font-size: 12px; color: var(--text-dim); line-height: 1.75; }
+  .welcome-desc span { color: var(--accent); }
+
+  /* Stats strip */
+  .stats-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+  }
+  .stat-box {
+    background: var(--surface2); border-radius: 10px; padding: 10px 8px; text-align: center;
+  }
+  .stat-val { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 800; color: var(--accent); }
+  .stat-lbl { font-size: 9px; color: var(--text-dim); margin-top: 2px; }
+
+  .msg { display: flex; flex-direction: column; max-width: 88%; animation: msgIn 0.25s ease; }
+  @keyframes msgIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .msg.user { align-self: flex-end; }
+  .msg.ai { align-self: flex-start; }
+  .msg-sender { font-size: 10px; color: var(--text-dim); margin-bottom: 3px; padding: 0 3px; }
+  .msg.user .msg-sender { text-align: right; }
+  .msg-bubble { border-radius: 15px; padding: 11px 14px; font-size: 13px; line-height: 1.7; }
+  .msg.user .msg-bubble {
+    background: #1e2a0a; border: 1px solid rgba(232,255,71,0.2);
+    border-bottom-right-radius: 3px; color: #deff8a;
+  }
+  .msg.ai .msg-bubble {
+    background: #131320; border: 1px solid rgba(71,255,232,0.12);
+    border-bottom-left-radius: 3px;
+  }
+  .msg.ai .msg-bubble strong { color: var(--accent2); }
+
+  .typing {
+    align-self: flex-start; display: flex; align-items: center; gap: 5px;
+    background: #131320; border: 1px solid rgba(71,255,232,0.12);
+    border-radius: 15px; border-bottom-left-radius: 3px; padding: 13px 16px;
+    animation: msgIn 0.25s ease;
+  }
+  .typing-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent2);
+    opacity: 0.4; animation: typingBounce 1.2s infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typingBounce { 0%,60%,100%{transform:translateY(0);opacity:0.4} 30%{transform:translateY(-5px);opacity:1} }
+
+  /* INPUT */
+  .input-area {
+    position: relative; z-index: 10;
+    padding: 10px 14px; padding-bottom: calc(var(--safe-bottom) + 6px);
+    background: rgba(10,10,15,0.9); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border);
+  }
+  .input-row {
+    display: flex; align-items: flex-end; gap: 9px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 15px;
+    padding: 7px 7px 7px 14px; transition: border-color 0.2s;
+  }
+  .input-row:focus-within { border-color: rgba(232,255,71,0.25); }
+  #msg-input {
+    flex: 1; background: none; border: none; outline: none; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 14px; line-height: 1.5;
+    max-height: 100px; resize: none; padding: 3px 0;
+  }
+  #msg-input::placeholder { color: var(--text-dim); }
+  .send-btn {
+    background: var(--accent); border: none; border-radius: 9px;
+    width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; transition: opacity 0.2s, transform 0.1s;
+  }
+  .send-btn:disabled { opacity: 0.3; }
+  .send-btn:not(:disabled):active { transform: scale(0.9); }
+
+  .error-msg {
+    background: rgba(255,80,80,0.08); border: 1px solid rgba(255,80,80,0.2);
+    border-radius: 12px; padding: 11px 14px; font-size: 12px; color: #ff9090; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="setup-screen">
+  <div class="setup-logo">🏃</div>
+  <div class="setup-title">跑步 AI 教练</div>
+
+  <div class="data-badge">
+    <div class="data-badge-title">✅ 86 次跑步历史已载入</div>
+    <div class="data-badge-sub">2025-08-26 至 2026-02-20 · 共 875 km</div>
+  </div>
+
+  <div class="setup-subtitle">只需填入你的 Claude API Key，即可开始与教练对话</div>
+
+  <div class="setup-form">
+    <div>
+      <div class="setup-label">Anthropic API Key</div>
+      <input class="setup-input" id="claude-key" type="password" placeholder="sk-ant-..." autocomplete="off">
+    </div>
+    <button class="setup-btn" onclick="saveConfig()">开始使用 →</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="header">
+  <div class="header-icon">🏃</div>
+  <div class="header-info">
+    <div class="header-title">跑步 AI 教练</div>
+    <div class="header-status"><div class="status-dot"></div><span id="status-text">86次跑步数据已就绪</span></div>
+  </div>
+  <button class="header-btn" onclick="resetConfig()">设置</button>
+</div>
+
+<div class="quick-actions">
+  <button class="quick-btn" onclick="sendQuick('分析我最近的跑步表现，给我总结')">📊 最新分析</button>
+  <button class="quick-btn" onclick="sendQuick('我这周训练量是否合理？有过度训练风险吗？')">⚠️ 训练负荷</button>
+  <button class="quick-btn" onclick="sendQuick('根据我的数据帮我制定下周训练计划')">📅 训练计划</button>
+  <button class="quick-btn" onclick="sendQuick('我的配速从开始到现在有多少进步？')">📈 进步趋势</button>
+  <button class="quick-btn" onclick="sendQuick('我在备战半马吗？基于数据评估我的状态')">🏅 半马评估</button>
+  <button class="quick-btn" onclick="sendQuick('我的心率区间分布合理吗？')">❤️ 心率分析</button>
+</div>
+
+<div class="chat-area" id="chat">
+  <div class="welcome-card">
+    <div class="welcome-emoji">👋</div>
+    <div class="welcome-title">你好，我是你的跑步 AI 教练</div>
+    <div class="welcome-desc">
+      我已加载你从高驰导出的 <span>86 次完整跑步记录</span>，包含配速、心率、步频、卡路里等数据。<br><br>
+      直接问我任何问题，或点击上方快捷按钮开始分析。
+    </div>
+    <div class="stats-strip">
+      <div class="stat-box"><div class="stat-val">86</div><div class="stat-lbl">次跑步</div></div>
+      <div class="stat-box"><div class="stat-val">875km</div><div class="stat-lbl">总距离</div></div>
+      <div class="stat-box"><div class="stat-val">143bpm</div><div class="stat-lbl">均心率</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="input-area">
+  <div class="input-row">
+    <textarea id="msg-input" placeholder="问教练任何问题..." rows="1"
+      oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+    <button class="send-btn" id="send-btn" onclick="sendMessage()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0a0a0f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"></line>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+// ===== 历史跑步数据（86次，来自高驰导出）=====
+const HISTORY = [{"dt":"2025-08-26T22:17","km":15.04,"sec":6013,"hr":157,"max_hr":170,"spm":174,"cal":1143,"asc":17,"pace":"6'39\"","spd":2.501},{"dt":"2025-08-28T19:31","km":10.01,"sec":4059,"hr":145,"max_hr":154,"spm":150,"cal":784,"asc":9,"pace":"6'45\"","spd":2.466},{"dt":"2025-08-30T19:09","km":10.06,"sec":4038,"hr":146,"max_hr":157,"spm":192,"cal":798,"asc":20,"pace":"6'41\"","spd":2.49},{"dt":"2025-09-01T07:33","km":5.04,"sec":1713,"hr":157,"max_hr":172,"spm":156,"cal":407,"asc":7,"pace":"5'40\"","spd":2.941},{"dt":"2025-09-02T07:29","km":5.0,"sec":2457,"hr":135,"max_hr":158,"spm":204,"cal":412,"asc":17,"pace":"8'11\"","spd":2.036},{"dt":"2025-09-03T22:16","km":16.0,"sec":6255,"hr":148,"max_hr":161,"spm":182,"cal":1260,"asc":14,"pace":"6'30\"","spd":2.558},{"dt":"2025-09-06T15:36","km":1.24,"sec":2873,"hr":78,"max_hr":124,"spm":124,"cal":92,"asc":10,"pace":"38'29\"","spd":0.433},{"dt":"2025-09-06T21:23","km":10.01,"sec":3640,"hr":153,"max_hr":168,"spm":178,"cal":789,"asc":24,"pace":"6'03\"","spd":2.749},{"dt":"2025-09-07T09:56","km":5.78,"sec":4424,"hr":96,"max_hr":126,"spm":160,"cal":280,"asc":21,"pace":"12'44\"","spd":1.308},{"dt":"2025-09-08T08:42","km":8.02,"sec":3531,"hr":147,"max_hr":161,"spm":188,"cal":708,"asc":12,"pace":"7'20\"","spd":2.27},{"dt":"2025-09-10T22:20","km":18.01,"sec":6898,"hr":150,"max_hr":162,"spm":186,"cal":1433,"asc":16,"pace":"6'22\"","spd":2.611},{"dt":"2025-09-11T20:39","km":2.31,"sec":1005,"hr":134,"max_hr":156,"spm":200,"cal":174,"asc":3,"pace":"7'15\"","spd":2.297},{"dt":"2025-09-13T18:12","km":9.72,"sec":3955,"hr":147,"max_hr":158,"spm":180,"cal":804,"asc":29,"pace":"6'47\"","spd":2.457},{"dt":"2025-09-14T10:40","km":3.65,"sec":2950,"hr":91,"max_hr":126,"spm":148,"cal":162,"asc":24,"pace":"13'29\"","spd":1.236},{"dt":"2025-09-14T17:20","km":10.22,"sec":4023,"hr":146,"max_hr":155,"spm":204,"cal":812,"asc":6,"pace":"6'33\"","spd":2.539},{"dt":"2025-09-16T21:08","km":6.89,"sec":2451,"hr":154,"max_hr":171,"spm":238,"cal":542,"asc":null,"pace":"5'56\"","spd":2.808},{"dt":"2025-09-18T21:23","km":13.07,"sec":5164,"hr":143,"max_hr":159,"spm":188,"cal":1008,"asc":7,"pace":"6'35\"","spd":2.53},{"dt":"2025-09-20T18:28","km":9.99,"sec":3404,"hr":151,"max_hr":166,"spm":186,"cal":764,"asc":27,"pace":"5'40\"","spd":2.933},{"dt":"2025-09-21T15:01","km":5.51,"sec":2149,"hr":148,"max_hr":162,"spm":152,"cal":460,"asc":23,"pace":"6'30\"","spd":2.563},{"dt":"2025-09-26T22:05","km":20.0,"sec":8267,"hr":153,"max_hr":166,"spm":162,"cal":1771,"asc":16,"pace":"6'53\"","spd":2.42},{"dt":"2025-09-28T06:58","km":5.01,"sec":1945,"hr":148,"max_hr":161,"spm":192,"cal":417,"asc":12,"pace":"6'28\"","spd":2.574},{"dt":"2025-10-01T21:36","km":7.65,"sec":3150,"hr":142,"max_hr":156,"spm":154,"cal":642,"asc":24,"pace":"6'51\"","spd":2.428},{"dt":"2025-10-05T21:58","km":8.01,"sec":2984,"hr":149,"max_hr":164,"spm":136,"cal":638,"asc":5,"pace":"6'12\"","spd":2.683},{"dt":"2025-10-08T17:16","km":5.0,"sec":1767,"hr":150,"max_hr":165,"spm":192,"cal":416,"asc":9,"pace":"5'53\"","spd":2.832},{"dt":"2025-10-09T22:19","km":18.0,"sec":7242,"hr":150,"max_hr":169,"spm":152,"cal":1564,"asc":16,"pace":"6'42\"","spd":2.486},{"dt":"2025-10-14T07:41","km":10.01,"sec":3566,"hr":156,"max_hr":169,"spm":182,"cal":830,"asc":11,"pace":"5'56\"","spd":2.807},{"dt":"2025-10-15T07:39","km":10.0,"sec":3667,"hr":153,"max_hr":176,"spm":168,"cal":834,"asc":15,"pace":"6'06\"","spd":2.728},{"dt":"2025-10-18T21:02","km":10.0,"sec":3401,"hr":151,"max_hr":158,"spm":176,"cal":814,"asc":25,"pace":"5'40\"","spd":2.94},{"dt":"2025-10-19T21:32","km":10.02,"sec":3507,"hr":149,"max_hr":160,"spm":184,"cal":804,"asc":23,"pace":"5'50\"","spd":2.856},{"dt":"2025-10-22T07:14","km":2.44,"sec":1143,"hr":130,"max_hr":156,"spm":204,"cal":190,"asc":8,"pace":"7'47\"","spd":2.137},{"dt":"2025-10-25T16:58","km":10.01,"sec":3298,"hr":151,"max_hr":159,"spm":196,"cal":728,"asc":15,"pace":"5'29\"","spd":3.034},{"dt":"2025-10-26T17:08","km":10.01,"sec":3663,"hr":147,"max_hr":158,"spm":198,"cal":789,"asc":22,"pace":"6'05\"","spd":2.734},{"dt":"2025-11-01T17:50","km":10.0,"sec":3360,"hr":144,"max_hr":156,"spm":186,"cal":670,"asc":12,"pace":"5'36\"","spd":2.976},{"dt":"2025-11-02T17:33","km":10.01,"sec":3408,"hr":151,"max_hr":165,"spm":192,"cal":796,"asc":10,"pace":"5'40\"","spd":2.938},{"dt":"2025-11-03T20:54","km":9.29,"sec":3161,"hr":153,"max_hr":167,"spm":160,"cal":704,"asc":2,"pace":"5'40\"","spd":2.939},{"dt":"2025-11-08T17:24","km":12.0,"sec":4461,"hr":142,"max_hr":153,"spm":180,"cal":910,"asc":21,"pace":"6'11\"","spd":2.691},{"dt":"2025-11-09T18:13","km":9.74,"sec":3480,"hr":148,"max_hr":166,"spm":202,"cal":767,"asc":5,"pace":"5'57\"","spd":2.799},{"dt":"2025-11-10T21:04","km":10.01,"sec":3632,"hr":148,"max_hr":163,"spm":164,"cal":758,"asc":10,"pace":"6'03\"","spd":2.754},{"dt":"2025-11-14T21:58","km":10.57,"sec":3910,"hr":143,"max_hr":157,"spm":162,"cal":816,"asc":16,"pace":"6'10\"","spd":2.702},{"dt":"2025-11-16T07:49","km":10.0,"sec":2943,"hr":159,"max_hr":183,"spm":168,"cal":808,"asc":4,"pace":"4'54\"","spd":3.398},{"dt":"2025-11-19T22:27","km":15.0,"sec":5171,"hr":152,"max_hr":167,"spm":142,"cal":1167,"asc":24,"pace":"5'44\"","spd":2.901},{"dt":"2025-11-22T17:42","km":10.02,"sec":3613,"hr":144,"max_hr":153,"spm":202,"cal":742,"asc":13,"pace":"6'00\"","spd":2.772},{"dt":"2025-11-23T17:23","km":10.01,"sec":3358,"hr":150,"max_hr":161,"spm":170,"cal":746,"asc":14,"pace":"5'35\"","spd":2.98},{"dt":"2025-11-25T21:04","km":10.37,"sec":3480,"hr":155,"max_hr":166,"spm":184,"cal":827,"asc":null,"pace":"5'35\"","spd":2.98},{"dt":"2025-11-27T22:13","km":8.55,"sec":3969,"hr":124,"max_hr":134,"spm":140,"cal":619,"asc":16,"pace":"7'44\"","spd":2.153},{"dt":"2025-11-29T12:48","km":12.34,"sec":4744,"hr":139,"max_hr":156,"spm":150,"cal":925,"asc":13,"pace":"6'24\"","spd":2.601},{"dt":"2025-11-30T17:08","km":5.02,"sec":2023,"hr":128,"max_hr":137,"spm":154,"cal":337,"asc":5,"pace":"6'42\"","spd":2.482},{"dt":"2025-12-01T19:22","km":7.11,"sec":2485,"hr":147,"max_hr":165,"spm":198,"cal":539,"asc":null,"pace":"5'49\"","spd":2.859},{"dt":"2025-12-03T22:09","km":10.01,"sec":3563,"hr":143,"max_hr":151,"spm":148,"cal":735,"asc":4,"pace":"5'55\"","spd":2.809},{"dt":"2025-12-06T17:06","km":13.83,"sec":5399,"hr":139,"max_hr":149,"spm":178,"cal":1052,"asc":18,"pace":"6'30\"","spd":2.562},{"dt":"2025-12-07T17:46","km":6.01,"sec":2492,"hr":134,"max_hr":143,"spm":188,"cal":450,"asc":5,"pace":"6'54\"","spd":2.411},{"dt":"2025-12-09T22:10","km":9.44,"sec":3165,"hr":150,"max_hr":161,"spm":160,"cal":708,"asc":null,"pace":"5'35\"","spd":2.981},{"dt":"2025-12-11T21:56","km":9.28,"sec":3743,"hr":142,"max_hr":154,"spm":186,"cal":757,"asc":8,"pace":"6'43\"","spd":2.478},{"dt":"2025-12-13T17:26","km":15.0,"sec":5630,"hr":140,"max_hr":151,"spm":146,"cal":1124,"asc":22,"pace":"6'15\"","spd":2.664},{"dt":"2025-12-14T17:59","km":6.05,"sec":2390,"hr":135,"max_hr":143,"spm":164,"cal":443,"asc":5,"pace":"6'34\"","spd":2.532},{"dt":"2025-12-15T22:02","km":9.67,"sec":3387,"hr":142,"max_hr":162,"spm":166,"cal":716,"asc":null,"pace":"5'50\"","spd":2.856},{"dt":"2025-12-17T22:15","km":5.57,"sec":1947,"hr":142,"max_hr":154,"spm":192,"cal":405,"asc":null,"pace":"5'49\"","spd":2.859},{"dt":"2025-12-20T12:22","km":10.01,"sec":3106,"hr":163,"max_hr":172,"spm":210,"cal":808,"asc":11,"pace":"5'10\"","spd":3.221},{"dt":"2025-12-22T21:44","km":9.13,"sec":3038,"hr":148,"max_hr":161,"spm":162,"cal":665,"asc":2,"pace":"5'33\"","spd":3.003},{"dt":"2025-12-26T11:42","km":3.01,"sec":1319,"hr":140,"max_hr":147,"spm":182,"cal":260,"asc":13,"pace":"7'18\"","spd":2.279},{"dt":"2025-12-28T20:55","km":17.46,"sec":6482,"hr":144,"max_hr":151,"spm":160,"cal":1341,"asc":13,"pace":"6'11\"","spd":2.694},{"dt":"2025-12-30T20:50","km":5.61,"sec":1935,"hr":145,"max_hr":161,"spm":222,"cal":411,"asc":null,"pace":"5'45\"","spd":2.895},{"dt":"2026-01-01T10:53","km":21.77,"sec":6649,"hr":160,"max_hr":172,"spm":198,"cal":1662,"asc":79,"pace":"5'05\"","spd":3.274},{"dt":"2026-01-03T18:24","km":8.62,"sec":2897,"hr":146,"max_hr":162,"spm":186,"cal":622,"asc":9,"pace":"5'36\"","spd":2.974},{"dt":"2026-01-05T21:28","km":6.17,"sec":2207,"hr":137,"max_hr":145,"spm":162,"cal":423,"asc":null,"pace":"5'57\"","spd":2.798},{"dt":"2026-01-07T21:52","km":10.2,"sec":3535,"hr":146,"max_hr":156,"spm":176,"cal":767,"asc":13,"pace":"5'46\"","spd":2.886},{"dt":"2026-01-10T17:31","km":15.01,"sec":5276,"hr":145,"max_hr":158,"spm":180,"cal":1107,"asc":20,"pace":"5'51\"","spd":2.846},{"dt":"2026-01-11T17:11","km":5.14,"sec":2184,"hr":131,"max_hr":142,"spm":166,"cal":379,"asc":18,"pace":"7'05\"","spd":2.352},{"dt":"2026-01-13T22:02","km":11.3,"sec":4390,"hr":145,"max_hr":176,"spm":180,"cal":892,"asc":null,"pace":"6'28\"","spd":2.574},{"dt":"2026-01-15T22:02","km":10.01,"sec":3554,"hr":149,"max_hr":159,"spm":190,"cal":781,"asc":9,"pace":"5'54\"","spd":2.817},{"dt":"2026-01-17T15:55","km":17.0,"sec":6163,"hr":144,"max_hr":156,"spm":196,"cal":1275,"asc":74,"pace":"6'02\"","spd":2.759},{"dt":"2026-01-18T17:07","km":5.0,"sec":2098,"hr":127,"max_hr":139,"spm":158,"cal":347,"asc":3,"pace":"6'59\"","spd":2.384},{"dt":"2026-01-20T21:47","km":10.01,"sec":3264,"hr":152,"max_hr":168,"spm":148,"cal":752,"asc":null,"pace":"5'26\"","spd":3.066},{"dt":"2026-01-24T17:45","km":18.0,"sec":6487,"hr":142,"max_hr":152,"spm":194,"cal":1304,"asc":25,"pace":"6'00\"","spd":2.775},{"dt":"2026-01-28T08:05","km":15.39,"sec":5394,"hr":149,"max_hr":159,"spm":156,"cal":1191,"asc":18,"pace":"5'50\"","spd":2.852},{"dt":"2026-01-29T20:30","km":5.0,"sec":1617,"hr":151,"max_hr":160,"spm":166,"cal":369,"asc":null,"pace":"5'23\"","spd":3.093},{"dt":"2026-01-31T18:24","km":19.0,"sec":7125,"hr":148,"max_hr":174,"spm":156,"cal":1381,"asc":21,"pace":"6'14\"","spd":2.667},{"dt":"2026-02-01T16:38","km":6.0,"sec":2479,"hr":136,"max_hr":143,"spm":172,"cal":458,"asc":12,"pace":"6'52\"","spd":2.422},{"dt":"2026-02-04T08:02","km":15.1,"sec":5581,"hr":151,"max_hr":160,"spm":204,"cal":1254,"asc":19,"pace":"6'09\"","spd":2.705},{"dt":"2026-02-07T16:37","km":21.1,"sec":7875,"hr":150,"max_hr":157,"spm":188,"cal":1761,"asc":29,"pace":"6'13\"","spd":2.679},{"dt":"2026-02-08T21:40","km":3.69,"sec":1717,"hr":130,"max_hr":144,"spm":158,"cal":291,"asc":19,"pace":"7'45\"","spd":2.149},{"dt":"2026-02-09T21:52","km":10.0,"sec":4009,"hr":141,"max_hr":150,"spm":182,"cal":801,"asc":13,"pace":"6'40\"","spd":2.495},{"dt":"2026-02-11T22:42","km":18.0,"sec":6848,"hr":145,"max_hr":152,"spm":158,"cal":1439,"asc":29,"pace":"6'20\"","spd":2.628},{"dt":"2026-02-15T18:29","km":21.1,"sec":7754,"hr":140,"max_hr":149,"spm":160,"cal":1523,"asc":90,"pace":"6'07\"","spd":2.721},{"dt":"2026-02-18T11:51","km":11.84,"sec":4262,"hr":142,"max_hr":153,"spm":144,"cal":867,"asc":49,"pace":"5'59\"","spd":2.778},{"dt":"2026-02-20T11:48","km":9.01,"sec":3756,"hr":139,"max_hr":167,"spm":166,"cal":741,"asc":48,"pace":"6'57\"","spd":2.397}];
+
+// ===== CONFIG =====
+let config = {};
+let history = [];
+
+function buildContext() {
+  const lines = HISTORY.filter(r => r.spd > 1.0).map((r,i) => {
+    const d = r.dt.slice(0,10);
+    const hr = r.hr ? `心率${r.hr}bpm` : '';
+    const spm = r.spm ? `步频${r.spm}spm` : '';
+    const asc = r.asc ? `爬升${r.asc}m` : '';
+    const dur = `${Math.floor(r.sec/60)}分${r.sec%60}秒`;
+    const parts = [d, `${r.km}km`, dur, `配速${r.pace}`, hr, spm, asc].filter(Boolean);
+    return (i === HISTORY.length-1 ? '【最新】' : '') + parts.join(' | ');
+  });
+  
+  const totalKm = HISTORY.reduce((s,r) => s + r.km, 0).toFixed(0);
+  const avgHr = Math.round(HISTORY.filter(r=>r.hr).reduce((s,r)=>s+r.hr,0) / HISTORY.filter(r=>r.hr).length);
+  const recentRuns = HISTORY.slice(-10);
+  const recentAvgSpd = recentRuns.filter(r=>r.spd>1).reduce((s,r)=>s+r.spd,0)/recentRuns.filter(r=>r.spd>1).length;
+  const earlyRuns = HISTORY.slice(0,10);
+  const earlyAvgSpd = earlyRuns.filter(r=>r.spd>1).reduce((s,r)=>s+r.spd,0)/earlyRuns.filter(r=>r.spd>1).length;
+  const improvement = ((recentAvgSpd - earlyAvgSpd)/earlyAvgSpd * 100).toFixed(1);
+  
+  return `用户跑步数据（高驰 Pace 3 导出，共86次）：
+总距离: ${totalKm}km | 平均心率: ${avgHr}bpm | 配速进步: ${improvement}%
+
+完整记录（最新在下方）：
+${lines.join('\n')}`;
+}
+
+const SYSTEM = `你是一位专业的跑步 AI 教练，专门分析这位用户从 2025年8月至今的完整训练数据。
+
+${buildContext()}
+
+你的风格：像私人教练，专业、直接、有洞见。回答用中文，善用 **粗体** 标注关键数字和结论。不废话，给具体建议。`;
+
+function loadConfig() {
+  try {
+    const s = localStorage.getItem('rcoach_v2');
+    if (s) { config = JSON.parse(s); return !!config.claudeKey; }
+  } catch(e) {}
+  return false;
+}
+
+function saveConfig() {
+  const k = document.getElementById('claude-key').value.trim();
+  if (!k) { alert('请填入 API Key'); return; }
+  config = { claudeKey: k };
+  localStorage.setItem('rcoach_v2', JSON.stringify(config));
+  document.getElementById('setup-screen').style.display = 'none';
+  addAI('🎉 完美！我已加载你的 **86次完整跑步历史**（875km）。\n\n点上方快捷按钮开始分析，或者直接问我问题，比如："我适合跑半马吗？"');
+}
+
+function resetConfig() {
+  if (confirm('重置配置？')) { localStorage.removeItem('rcoach_v2'); location.reload(); }
+}
+
+// ===== CHAT =====
+async function chat(userMsg) {
+  history.push({ role: 'user', content: userMsg });
+  const typing = showTyping();
+  
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': config.claudeKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-calls': 'true',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'claude-opus-4-6',
+        max_tokens: 1500,
+        system: SYSTEM,
+        messages: history
+      })
+    });
+    
+    const data = await resp.json();
+    typing.remove();
+    
+    if (!data.content) throw new Error(JSON.stringify(data));
+    const reply = data.content[0].text;
+    history.push({ role: 'assistant', content: reply });
+    if (history.length > 20) history = history.slice(-16);
+    addAI(reply);
+  } catch(e) {
+    typing.remove();
+    showError('出错了：' + e.message);
+  }
+}
+
+async function sendMessage() {
+  const el = document.getElementById('msg-input');
+  const txt = el.value.trim();
+  if (!txt) return;
+  el.value = ''; autoResize(el);
+  addUser(txt);
+  setLoading(true);
+  await chat(txt);
+  setLoading(false);
+}
+
+async function sendQuick(txt) {
+  addUser(txt);
+  setLoading(true);
+  await chat(txt);
+  setLoading(false);
+}
+
+// ===== UI =====
+function addUser(txt) {
+  const c = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'msg user';
+  el.innerHTML = `<div class="msg-sender">你</div><div class="msg-bubble">${esc(txt)}</div>`;
+  c.appendChild(el); c.scrollTop = c.scrollHeight;
+}
+
+function addAI(txt) {
+  const c = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'msg ai';
+  const html = esc(txt).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+  el.innerHTML = `<div class="msg-sender">AI 教练</div><div class="msg-bubble">${html}</div>`;
+  c.appendChild(el); c.scrollTop = c.scrollHeight;
+}
+
+function showTyping() {
+  const c = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'typing';
+  el.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+  c.appendChild(el); c.scrollTop = c.scrollHeight;
+  return el;
+}
+
+function showError(msg) {
+  const c = document.getElementById('chat');
+  const el = document.createElement('div');
+  el.className = 'error-msg';
+  el.textContent = '⚠️ ' + msg;
+  c.appendChild(el); c.scrollTop = c.scrollHeight;
+}
+
+function setLoading(on) {
+  document.getElementById('send-btn').disabled = on;
+  document.getElementById('msg-input').disabled = on;
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ===== INIT =====
+if (!loadConfig()) {
+  // show setup
+} else {
+  document.getElementById('setup-screen').style.display = 'none';
+}
+</script>
+</body>
+</html>
